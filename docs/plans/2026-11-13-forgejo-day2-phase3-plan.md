@@ -2299,7 +2299,7 @@ esac
 - Create: `scripts/tailnet-devices.sh`, `tests/unit/tailnet-devices-test.sh`
 - Modify: `tests/run.sh:7`, nidavellir `ntfy/README.md` (a "Lab and test clusters" subsection)
 
-- [ ] **Step 1: Test.** A `curl` stub returns a token for the OAuth call and a devices JSON with `tailscale-operator-homelab-test-20261101-0900`, `tailscale-operator-homelab-test-20261113-1430`, `ntfy-homelab-test-20261113-1430`, `tailscale-operator-gke`; assert the output groups by cluster prefix, marks the newest per cluster `KEEP`, lists the older one as `prune candidate` with a printed `curl -X DELETE https://api.tailscale.com/api/v2/device/<id>` line, never issues a DELETE itself, and reads the client id and secret from files (`TS_OAUTH_CLIENT_ID_FILE`, `TS_OAUTH_CLIENT_SECRET_FILE`) or from the `tailscale/operator-oauth` Secret on the current context when the files are unset.
+- [ ] **Step 1: Test.** A `curl` stub returns a token for the OAuth call and a devices JSON with `tailscale-operator-homelab-test-20261101-0900` (with the later `lastSeen`), `tailscale-operator-homelab-test-20261113-1430`, `ntfy-homelab-test-20261113-1430`, `tailscale-operator-gke`, `ntfy-gke` and `tailscale-operator-idunn`, and a `REALM_DIR` fixture whose `clusters/` holds `gke-prod.yaml` (`role: prod`, `tailnetNode: gke`) and `homelab-test.yaml` (`tailnetNode: stamped`); assert the output groups by cluster prefix, marks the newest STAMP per cluster and kind `KEEP` (the 20261113 device, although the 20261101 one was seen later), lists the older one as `prune candidate` with a printed `curl -X DELETE https://api.tailscale.com/api/v2/device/<id>` line, keeps `tailscale-operator-gke` and `ntfy-gke` as declared stable names, lists the unstamped `tailscale-operator-idunn` as a prune candidate, never issues a DELETE itself, and reads the client id and secret from files (`TS_OAUTH_CLIENT_ID_FILE`, `TS_OAUTH_CLIENT_SECRET_FILE`) or from the `tailscale/operator-oauth` Secret on the current context when the files are unset.
 
 - [ ] **Step 2: Script.**
 
@@ -2309,7 +2309,8 @@ esac
 # by cluster, mark the newest per cluster, and PRINT the delete command for the
 # rest. Never deletes: pruning is a human act (2026-11-13 review).
 # Credentials: TS_OAUTH_CLIENT_ID_FILE / TS_OAUTH_CLIENT_SECRET_FILE, else the
-# tailscale/operator-oauth Secret on the current kubectl context.
+# tailscale/operator-oauth Secret on the current kubectl context. REALM /
+# REALM_DIR name the realm whose clusters/ declare the stable device names.
 set -uo pipefail
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT; umask 077
 if [[ -n "${TS_OAUTH_CLIENT_ID_FILE:-}" ]]; then cp "$TS_OAUTH_CLIENT_ID_FILE" "$work/id"; cp "$TS_OAUTH_CLIENT_SECRET_FILE" "$work/secret"; else
@@ -2321,14 +2322,26 @@ tok=$(curl -sS -K "$work/auth.cfg" -d grant_type=client_credentials https://api.
 [[ -n "$tok" && "$tok" != null ]] || { echo "❌ token request failed" >&2; exit 1; }
 printf 'header = "Authorization: Bearer %s"\n' "$tok" > "$work/bearer.cfg"
 curl -sS -K "$work/bearer.cfg" "https://api.tailscale.com/api/v2/tailnet/-/devices" > "$work/devices.json" || exit 1
+# Declared stable names: a cluster whose tailnetNode is a fixed name (gke-prod's
+# `gke`) or, for a prod cluster with no tailnetNode, its own name (homelab-prod)
+# keeps one unstamped device for good. Those names are never prune candidates.
+REALM="${REALM:-realm-siliconsaga}"; REALM_DIR="${REALM_DIR:-$(cd "$(dirname "$0")/../.." && pwd)/realms/$REALM}"
+stable=" "; for f in "$REALM_DIR"/clusters/*.yaml; do [[ -f "$f" ]] || continue
+  n=$(sed -n 's/^tailnetNode: *\([a-z0-9-]*\).*/\1/p' "$f"); r=$(sed -n 's/^role: *\([a-z]*\).*/\1/p' "$f")
+  if [[ -n "$n" && "$n" != stamped ]]; then stable+="$n "; elif [[ -z "$n" && "$r" == prod ]]; then stable+="$(basename "$f" .yaml) "; fi; done
 # cluster prefix and stamp: strip the role prefix, split off the -<yyyymmdd-HHMM>
 # stamp. The newest device per cluster and kind is the newest STAMP, not the
 # latest lastSeen (an old device still online would otherwise outrank a new one
-# that has not come up yet). A device with no stamp is a pre-identity name
-# (tailscale-operator-<machine>): always a prune candidate.
+# that has not come up yet). A device with no stamp is either a declared stable
+# name (KEEP) or a pre-identity name such as tailscale-operator-<machine> (always
+# a prune candidate).
 jq -r '.devices[] | select(.hostname | test("^(tailscale-operator|ntfy)-")) | [.id, .hostname, .lastSeen] | @tsv' "$work/devices.json" \
  | awk -F'\t' '{ h=$2; sub(/^(tailscale-operator|ntfy)-/, "", h); c=h; s=""; if (match(h, /-[0-9]{8}-[0-9]{4}$/)) { s=substr(h, RSTART+1); c=substr(h, 1, RSTART-1) } print c "\t" s "\t" $2 "\t" $3 "\t" $1 }' | sort -k1,1 -k2,2r \
- | awk -F'\t' '{ kind=$3; sub(/-.*/, "", kind); key=$1 "/" kind; if ($2 == "") { printf "%-22s %-48s %s  prune candidate (unstamped, pre-identity name):\n    curl -X DELETE -K <bearer.cfg> https://api.tailscale.com/api/v2/device/%s\n", $1, $3, $4, $5 } else if (!(key in seen)) { seen[key]=1; printf "%-22s %-48s %s  KEEP (newest stamp)\n", $1, $3, $4 } else { printf "%-22s %-48s %s  prune candidate:\n    curl -X DELETE -K <bearer.cfg> https://api.tailscale.com/api/v2/device/%s\n", $1, $3, $4, $5 } }'
+ | awk -F'\t' -v stable="$stable" '{ kind=$3; sub(/-.*/, "", kind); key=$1 "/" kind
+     if ($2 == "" && index(stable, " " $1 " ") > 0) { printf "%-22s %-48s %s  KEEP (declared stable name)\n", $1, $3, $4 }
+     else if ($2 == "") { printf "%-22s %-48s %s  prune candidate (unstamped, pre-identity name):\n    curl -X DELETE -K <bearer.cfg> https://api.tailscale.com/api/v2/device/%s\n", $1, $3, $4, $5 }
+     else if (!(key in seen)) { seen[key]=1; printf "%-22s %-48s %s  KEEP (newest stamp)\n", $1, $3, $4 }
+     else { printf "%-22s %-48s %s  prune candidate:\n    curl -X DELETE -K <bearer.cfg> https://api.tailscale.com/api/v2/device/%s\n", $1, $3, $4, $5 } }'
 ```
 
 - [ ] **Step 3: Docs.** nidavellir `ntfy/README.md` → "Lab and test clusters": the stamped names, the listing script, manual deletion, and the ad hoc check: `tailscale up --auth-key=<ephemeral key>` in a sidecar with `TS_STATE_DIR` unset and `TS_AUTHKEY` from an ephemeral, pre-authorized key (admin console → Keys), which removes itself minutes after the pod stops; the operator is for tests of the operator.
