@@ -1,14 +1,14 @@
 # Muninn — a send-proof Thunderbird extension for agents: design
 
-**Status:** Draft for review. No code exists yet.
+**Status:** Phase 1 (read-only) is implemented in [SiliconSaga/muninn](https://github.com/SiliconSaga/muninn); later phases are design only.
 **Date:** 2026-11-27
 **Owner:** Rasmus Praestholm
 **Arc:** `pkm-life-organization` on the Dionysus thalamus
-**Related:** the [Huginn design](2026-11-27-huginn-design.md) (the local service agents call; Muninn is what stands behind its mail adapter) · the [Knarr design](2026-04-02-knarr-design.md) (the lane for chat and social content, and for notifying the owner) · the PKM v2 workflow design in the owner's private vault (the first user of both ravens)
+**Related:** the [Huginn design](2026-11-27-huginn-design.md) (the local service agents call; Muninn is what stands behind its mail adapter) · the [Knarr design](2026-04-02-knarr-design.md) (the lane for chat and social content, and for notifying the user) · the PKM v2 workflow design in the user's private vault (the first user of both ravens)
 
 ## The outcome
 
-An agent or script on the owner's machine can read, search, file and tag mail across every account Thunderbird already syncs, and can leave a reply as a draft for the owner to review. It cannot send mail and cannot permanently delete mail, and that limit is set by the permissions the extension asks Thunderbird for, not by the caller behaving well. A move into Trash or Junk is still a move, which the permission list allows; Muninn's own code refuses those.
+An agent or script on the user's machine can read, search, file and tag mail across every account Thunderbird already syncs, and can leave a reply as a draft for the user to review. It cannot send mail and cannot permanently delete mail, and that limit is set by the permissions the extension asks Thunderbird for, not by the caller behaving well. A move into Trash or Junk is still a move, which the permission list allows; Muninn's own code refuses those.
 
 Muninn does have write access to mail: filing a message into a folder, tagging it and saving a draft all change what is on the mail server. That is intended. What it lacks is the ability to send or to remove.
 
@@ -29,7 +29,7 @@ Thunderbird already holds the credentials and the synced mail, so no new token i
 In scope for the first version:
 
 1. List accounts, identities and folders.
-2. Search messages and read one message: headers, plain-text body, attachment names and sizes.
+2. Search messages and read one message: headers, the body as text (plain when the message has a plain part, HTML otherwise), attachment names and sizes.
 3. Move and copy messages between folders, add and remove tags, mark read or flagged. Archiving is a move to an archive folder, not a separate operation.
 4. Save a new message or a reply as a draft in the account's Drafts folder.
 5. Report its own version and granted permissions, so Huginn can refuse to run against a build that has more than it should.
@@ -49,27 +49,31 @@ Out of scope:
                                            (tokens, audit log)                  (permission floor, fixed rules)
 ```
 
-An extension cannot be reached from outside Thunderbird; it has to open the connection itself. When Thunderbird starts, Muninn opens a native-messaging port, which makes Thunderbird launch the relay, and the relay connects to the Huginn service that is already running. Requests then flow from Huginn to Muninn and answers flow back. If Huginn is not running, the relay exits at once and Muninn tries again: every 15 seconds for the first few minutes, then once a minute for as long as Thunderbird is open. Start order therefore does not matter, and a restarted Huginn is picked up on the next try.
+An extension cannot be reached from outside Thunderbird; it has to open the connection itself. When Thunderbird starts, Muninn opens a native-messaging port, which makes Thunderbird launch the relay, and the relay connects to the Huginn service that is already running. Requests then flow from Huginn to Muninn and answers flow back. If Huginn is not running, the relay exits at once and Muninn tries again at least once a minute for as long as Thunderbird is open. It also tries every 15 seconds for the first few minutes, for as long as Thunderbird keeps its background script loaded; see *Background lifetime*. Start order therefore does not matter, and a restarted Huginn is picked up on the next try.
 
 Muninn never listens on a network socket and holds no network permission. Native messaging is the one channel an extension can open without one, which is why the relay exists.
 
 ## Permissions
 
-The manifest requests exactly these, and the list is the security boundary:
+The list is the security boundary. This is the full list once every phase is built; each phase's manifest requests only what that phase needs, as set out under *Phases*. The read-only manifest holds `accountsRead`, `messagesRead`, `nativeMessaging` and `alarms`.
 
 | Permission | Why |
 |---|---|
 | `accountsRead` | List accounts, identities and folders |
 | `messagesRead` | Search and read messages |
 | `messagesMove` | Move and copy |
-| `messagesUpdate` | Read and flagged state |
-| `messagesTags` | Add and remove tags |
+| `messagesUpdate` | Read and flagged state, and the tags on a message |
 | `messages.save` | Save a draft in the background, through `messages.saveMessage` (also needs `messagesRead`) |
 | `nativeMessaging` | Talk to Huginn through the relay |
+| `alarms` | Wake once a minute to retry the connection; see *Background lifetime* |
 
-Never requested: `messages.send`, `compose.send`, `compose` and `compose.save` (no compose window is ever opened), `messagesDelete`, `accountsFolders` (create, rename and delete folders), `messagesImport`, and any host permission. A test in the component reads the manifest and fails if the list grows without the test being changed in the same commit, so widening it is always a visible, reviewed act.
+Never requested: `compose.send`, `compose` and `compose.save` (no compose window is ever opened), `messagesDelete`, `accountsFolders` (create, rename and delete folders), `messagesImport`, `messagesTags` (it creates and deletes tag definitions; putting a tag on a message needs only `messagesUpdate`), and any host permission. A test in the component reads the manifest and fails if the list grows without the test being changed in the same commit, so widening it is always a visible, reviewed act.
 
-`messages.saveMessage` is available from Thunderbird 153, which sets the extension's minimum version.
+The read-only phase needs Thunderbird 128, the first release with Manifest V3. `messages.saveMessage` is available from Thunderbird 153, which becomes the minimum when drafts are added.
+
+### Background lifetime
+
+A Manifest V3 background script is stopped after about 30 seconds of idleness. Mozilla's source exempts a script that holds an open native-messaging port, so while Huginn is connected Muninn stays loaded. While Huginn is not running there is no port, the script may be stopped, and its timers stop with it; an alarm wakes it once a minute to try again. Both points are read from Mozilla's code, which Thunderbird shares, and are to be confirmed hands-on.
 
 One thing to confirm against Thunderbird's documentation during implementation: that no permission in the list above implies sending through another route.
 
@@ -83,7 +87,7 @@ Every request is a JSON object with an `id`, an `op` and `params`; every answer 
 | `accounts.list` | Accounts with identities | No credentials are ever returned |
 | `folders.list` | Folder tree for one account | Includes special-use flags (Inbox, Drafts, Trash, Junk) |
 | `messages.search` | Query by folder, sender, subject, date range, tag, read state, text | Paged; returns headers only, including the `Message-ID` header. Can also look a message up by that header. The date range is the sent date written in the message, not its arrival time |
-| `messages.get` | One message: headers, plain-text body, attachment list | Body is truncated at a size limit and says so |
+| `messages.get` | One message: headers, body, attachment list | The body comes with its content type, plain text or HTML, which the caller reads to know which it got. It is truncated at a size limit and says so |
 | `messages.move` | Move a list of messages to a folder | Refused when the target is a Trash or Junk folder |
 | `messages.copy` | Copy a list of messages to a folder | Same refusal |
 | `messages.update` | Read and flagged state, tags | |
@@ -143,11 +147,11 @@ Writing our own is a choice for a short permission list we control and can test,
 ## Testing
 
 - Unit tests run the operation handlers against a faked `browser` object, including the manifest test described under *Permissions*.
-- A smoke checklist against a dedicated test mail account comes before any real account is touched: search, read, move there and back, try a move to Trash and see it refused, tag, save a draft, and confirm in Thunderbird's own add-on page that no send permission is listed. The owner has a spare account set aside for this, so the checklist can later run automatically.
+- A smoke checklist against a dedicated test mail account comes before any real account is touched: search, read, move there and back, try a move to Trash and see it refused, tag, save a draft, and confirm in Thunderbird's own add-on page that no send permission is listed. The user has a spare account set aside for this, so the checklist can later run automatically.
 
 ## Phases
 
-1. **Read-only.** `info`, `accounts.list`, `folders.list`, `messages.search`, `messages.get`. The manifest carries only the read permissions and `nativeMessaging`.
+1. **Read-only.** `info`, `accounts.list`, `folders.list`, `messages.search`, `messages.get`. The manifest carries only the two read permissions, `nativeMessaging` and `alarms`.
 2. **Filing.** Move, copy, update, with the permissions they need.
 3. **Drafts.** `drafts.save`, with the `messages.save` permission.
 
@@ -155,5 +159,6 @@ Each phase is a separate change request, so each widening of the permission list
 
 ## Open questions
 
-1. **Background lifetime.** Whether a Manifest V3 background script with an open native-messaging port stays alive for the whole Thunderbird session, or needs a keep-alive. To be tested first. Since Huginn runs on its own, a dropped port costs a reconnect, not the service.
-2. **Body format.** Plain text only, or also the HTML part for messages that have no plain-text part.
+1. **Hands-on confirmation.** Nothing here has run inside Thunderbird yet. To confirm with a test account: the background lifetime described above, that a folder is found by its path, which folders the new-mail event covers, and whether it fires for mail fetched at startup.
+
+Bodies are returned as plain text when the message has a plain-text part and as HTML otherwise, with the content type stated.
