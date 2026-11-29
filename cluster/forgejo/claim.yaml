@@ -30,6 +30,8 @@ spec:
       - {name: mimir, github: SiliconSaga/mimir}
       - {name: heimdall, github: SiliconSaga/heimdall}
       - {name: realm-siliconsaga, github: SiliconSaga/realm-siliconsaga}
+      # Terasology realm material (../terasology/); moves with it on the split.
+      - {name: xenforo-k8s, github: SiliconSaga/xenforo-k8s}
     # Forgejo pull-mirrors, tags included (the keycloak-operator app pins tag 26.6.3).
     vendorMirrors:
       - {name: keycloak-k8s-resources, upstream: https://github.com/keycloak/keycloak-k8s-resources.git}
