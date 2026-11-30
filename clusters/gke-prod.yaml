@@ -4,4 +4,5 @@ role: prod
 maturity: bootstrap
 sourceRef: live
 tailnetNode: gke       # keeps today's device names and the phone's ntfy subscription
+tlsDomains: cmdbee.org,terasology.org   # wildcard-only: vegvisir adds *.<d> per entry to the wildcard certificate via the tls-domains annotation
 gcpProject: teralivekubernetes
