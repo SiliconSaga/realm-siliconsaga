@@ -1,0 +1,53 @@
+# The Terasology forum (SiliconSaga/xenforo-k8s, gitops overlay).
+#
+# An ApplicationSet rather than an Application because cluster/ reaches every
+# cluster this realm owns: the selector limits it to gke-prod, the one cluster
+# with the shared MySQL that the gitops overlay's DataService needs.
+#
+# Written to ADOPT a forum that is already running (applied by hand with
+# kubectl), so three choices are deliberate until the first sync is clean:
+# - No automated sync. The first sync is a human act, after `argocd app diff`
+#   (or a server-side kubectl diff) shows nothing that would recreate the PVC,
+#   the DataService or the Deployment selector. Then add automated below.
+# - No resources finalizer on the Application, and preserveResourcesOnDeletion
+#   on the set: deleting either must never cascade into the forum's data.
+# - Client-side apply (no ServerSideApply), matching how the live objects were
+#   applied, so adoption does not fight kubectl over field ownership.
+#
+# Source: the stable in-cluster git address. The hydrate copies every repo listed
+# in ../forgejo/claim.yaml, so xenforo-k8s appears there on the first hydrate
+# after this merges. Until then the app shows a repo error: Gitea answers 401
+# for a missing repo, which reads as a credentials fault but is not one.
+# The copy is a snapshot, so a forum change deploys as merge, hydrate, sync.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: xenforo
+  namespace: argo
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+    applicationsSync: create-update
+  generators:
+    - clusters:
+        selector:
+          matchLabels:
+            nordri.siliconsaga.org/cluster: gke-prod
+  template:
+    metadata:
+      name: xenforo
+      namespace: argo
+    spec:
+      project: default
+      source:
+        repoURL: 'http://git.gitops.svc.cluster.local:3000/siliconsaga/xenforo-k8s.git'
+        targetRevision: HEAD
+        path: kustomize/overlays/gitops
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: xenforo
+      syncPolicy:
+        syncOptions:
+          - Prune=false
