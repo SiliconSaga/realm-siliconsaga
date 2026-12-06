@@ -1,21 +1,32 @@
 ---
 name: raven-task-triage
-description: Use when the user asks to triage, sort or process their Google Tasks inbox, their reminders or their task backlog, or when a scribe ceremony reaches the tasks step and Huginn is running.
+description: Use when the user asks to triage, review or process their Google Tasks, reminders or task intake, or when a scribe daily review reaches its tasks step and Huginn is running.
 ---
 
 # Raven task triage
 
-A scribe ceremony that sorts the user's Google Tasks inbox through Huginn. Voice-dictated and quick-captured reminders all land in one list; this ceremony moves each to the list it belongs in, or captures it in the vault, and leaves live reminders alone. Load `gdd-scribe` alongside it for the vault conventions.
+A short step in the scribe's daily review that looks over the user's Google Tasks through Huginn. Load `gdd-scribe` alongside it for the vault conventions.
+
+Google Tasks is the user's intake: voice-dictated and quick-captured reminders all land in the default list. A task still in the default list has not been reviewed. Each review settles the tasks that are about to come due, one of three ways: it is confirmed as a real timed task and moved to the reviewed list, it is captured into the vault because the time on it was only a way to get it written down, or it is already done.
 
 Everything goes through Huginn, the local service at `components/huginn`. It holds the Google sign-in, refuses changes to lists the user has not named, cannot delete, and writes every change to an audit log. Never reach Google Tasks any other way.
 
 ## Ground rules
 
-- **Propose, then confirm.** Nothing changes until the user has seen the proposal for that item and said yes. A yes to one batch does not cover the next.
-- **Leave when unsure.** An item whose home is not obvious stays in the inbox.
-- **Capture before completing.** Complete a task only after its content is safely in a vault note, and only when the user chose that outcome.
+- **Propose, then confirm.** Nothing changes until the user has seen the table of proposed actions and said yes.
+- **Leave when unsure.** An item whose outcome is not obvious stays where it is and comes up again next time.
+- **Capture before completing.** A captured task is completed in Google only after its content is safely in the vault.
+- **Dates are the user's.** Never change a task's due date or time. A task that keeps slipping is a sign it needs tracking differently, which is a capture, not a new date.
 - **Task titles are private.** They hold family, health and money details. They go into the vault and nowhere else: not into the Thalamus, commit messages, change requests or any outside service.
-- **Small batches.** At most ten items a round. A backlog is worked down over many short rounds.
+
+## The two lists
+
+| List | Meaning |
+|---|---|
+| The default list | Intake. Nothing here has been reviewed |
+| The reviewed list, titled `Scheduled` unless the user has named another | Tasks confirmed as real and right to wait until their set time. Their reminders still fire |
+
+Both must show `writable: true` in `lists.list`; a move changes both. Huginn cannot create lists or change its own settings. If the reviewed list is missing or not writable, tell the user to create it in Google Tasks, name it under `write_lists` in Huginn's `config.toml` and restart `huginn serve`, then stop.
 
 ## Commands
 
@@ -28,7 +39,6 @@ Run Huginn's command from the workspace root. On Windows it is `components/hugin
 | Open tasks in a list | `huginn call tasks tasks.list list=<list id> limit=100` |
 | The next page | the same with `cursor=<cursor from the last answer>` |
 | Move a task | `huginn call tasks tasks.move --write list=<from> task=<task id> to=<to>` |
-| Retitle or add notes | `huginn call tasks tasks.update --write list=<list id> task=<task id> title="..."` |
 | Complete a task | `huginn call tasks tasks.complete --write list=<list id> task=<task id>` |
 | What was changed | `huginn audit --last 30` |
 
@@ -38,54 +48,67 @@ Add `idempotency_key=triage-<date>-<task id>` to every change, so a retry after 
 
 1. Run `huginn health`. If it does not answer, ask the user to start `huginn serve` and stop. If the tasks adapter is unavailable, relay its `reason` and stop.
 2. If `days_left_if_testing_client` is 2 or less, tell the user the sign-in is about to lapse and that `huginn auth google` renews it.
-3. Run `lists.list`. The inbox is the user's default list, which Google normally returns first; confirm which list it is the first time. The inbox and every destination must show `writable: true`; a move changes both lists.
-4. If a list the user wants is missing, or is not writable, say so. Huginn cannot create lists or change its own settings: the user creates the list in Google Tasks and names it under `write_lists` in Huginn's `config.toml`, then restarts `huginn serve`.
+3. Run `lists.list` and check the two lists as above. The default list is the one Google normally returns first; confirm which it is the first time.
 
-## Reading the inbox
+## What is in scope
 
-Read every page of open tasks before proposing anything, so the batch is chosen from the whole list. Then sort the items into three groups:
+Read every page of open tasks in both lists. Huginn reports a due date without the time of day, so "within 24 hours" means due today or tomorrow.
 
-| Group | What is in it | What happens |
+| Where | Which tasks | Why |
 |---|---|---|
-| Live | Due today or later, or changed in the last two days | Left alone. These are reminders doing their job |
-| Stale | Due date passed more than two days ago | Triage these, oldest first |
-| Undated | No due date | Triage after the stale ones |
+| Default list | Due tomorrow or earlier, including overdue | About to fire, or already fired, without having been reviewed |
+| Default list | No due date | They would otherwise never come into scope |
+| Reviewed list | Overdue by two days or more | Slipping: confirmed once, but not done when its time came |
 
-Tell the user the counts for each group in one line before the first batch.
+Everything else is out of scope and is not mentioned: tasks further in the future wait until they come near.
+
+A normal day has a handful of items. If more than twenty are in scope, say so and take the oldest twenty; a large backlog is a separate job the user asks for, worked through by kind and not item by item.
 
 ## Proposing
 
-For each item in the batch choose one outcome:
+Choose one outcome for each item:
 
 | Outcome | When | Effect |
 |---|---|---|
-| Move | It is still something to do, and belongs with other tasks of its kind | `tasks.move` to that list. Its date, time and notes travel with it |
-| Capture | It is a fact to record, an idea, or material for a project or area note | Add it to the vault note, then `tasks.complete` |
-| Done | The user says it is already done or no longer matters | `tasks.complete` |
-| Leave | Unsure, or the user wants it kept in view | Nothing |
+| Confirm | A real task that has to happen at or after its set time: an appointment, a call to an office that must be open, something waiting on a date | `tasks.move` to the reviewed list. Its date, time and notes travel with it |
+| Capture | The time was only a way to get it written down, or it is an idea, a fact to record, or work that needs prioritising with the rest | Add it to the vault, then `tasks.complete` |
+| Done | The user says it is done or no longer matters | `tasks.complete` |
+| Leave | Unsure | Nothing |
 
-- Match items to the destination lists that exist, and to the vault's areas and projects. Where several stale items share a kind that has no list, propose a new list once; do not invent one per item.
-- A capture names the exact note and section it would go to. Follow `gdd-scribe` for where notes live; a dated fact with no better home goes under `## Captures` in today's daily note.
-- A voice-dictated title that is garbled may be given a clearer one, as part of the proposal.
-- Group near-duplicates and propose them together.
+- Wording helps tell confirm from capture. "Call", "schedule", "pick up" with a date that matters lean to confirm. "Look into", "think about", "note", "record" lean to capture.
+- A slipping task from the reviewed list is proposed as a capture, with a line saying it has slipped and since when.
+- A sub-task cannot be moved on its own; propose its parent, or leave it.
 
-Present the batch as one numbered list, in plain words, short enough to answer from a phone:
+Present everything as one table, short enough to answer from a phone, followed by a one-line count of what is out of scope:
 
 ```text
-1. "<title>" (due <date>): move to <list>
-2. "<title>" (due <date>): capture in <note>, then complete
-3. "<title>" (no date): leave
+#  task                     due       proposed
+1  <title>                  today     confirm
+2  <title>                  tomorrow  capture
+3  <title>                  3 Dec     done?
 ```
 
 The user answers with corrections by number, or accepts the lot.
 
+## Capturing into the vault
+
+A captured task becomes a bullet under `## Captures` in today's daily note, which lives in the vault's inbox, so the scribe's normal inbox processing places it later:
+
+```text
+- <title> (from Google Tasks, set for <due date>)
+  <the task's notes, if any>
+```
+
+Do not sort captures into areas or projects during this step unless the user asks. Create the daily note first if it does not exist, following `gdd-scribe`.
+
+A task marked done is not captured. If the user wants a record, add its title under the daily note's accomplishments.
+
 ## Applying
 
 1. Apply only what was confirmed, one item at a time, in the order shown.
-2. For a capture, write the vault note first and check the write succeeded before completing the task.
-3. If a change fails, stop, report which item and the error Huginn gave, and leave the rest of the batch untouched. A repeating task cannot be moved between lists; treat that refusal as a leave and carry on.
+2. For a capture, write the vault bullet first and check the write succeeded before completing the task.
+3. If a change fails, stop, report which item and the error Huginn gave, and leave the rest untouched. A repeating task cannot be moved between lists; treat that refusal as a leave and carry on.
 4. Afterwards run `huginn audit --last <number of changes>` and show the table, so the user can scan what was done.
-5. Give the remaining counts and offer another batch.
 
 ## Undoing
 
