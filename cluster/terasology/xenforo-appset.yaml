@@ -14,10 +14,11 @@
 # - Client-side apply (no ServerSideApply), matching how the live objects were
 #   applied, so adoption does not fight kubectl over field ownership.
 #
-# Source: the stable in-cluster git address. xenforo-k8s exists there only once
-# Forgejo serves it (the repo entry in ../forgejo/claim.yaml), so this must not
-# merge before gke-prod is durable: the seed does not carry it, and Gitea
-# answers 401 for a missing repo, which reads as a credentials fault.
+# Source: the stable in-cluster git address. The hydrate copies every repo listed
+# in ../forgejo/claim.yaml, so xenforo-k8s appears there on the first hydrate
+# after this merges. Until then the app shows a repo error: Gitea answers 401
+# for a missing repo, which reads as a credentials fault but is not one.
+# The copy is a snapshot, so a forum change deploys as merge, hydrate, sync.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
