@@ -42,7 +42,7 @@ Run Huginn's command from the workspace root. On Windows it is `components/hugin
 | Complete a task | `huginn call tasks tasks.complete --write list=<list id> task=<task id>` |
 | What was changed | `huginn audit --last 30` |
 
-Add `idempotency_key=triage-<date>-<task id>-<action>` to every change, where `<action>` is `move`, `complete` or `reopen`. A retry of the same change then cannot apply it twice, and an undo on the same day is not mistaken for a repeat.
+Add `idempotency_key=triage-<task id>-<action>-<time>` to every change, where `<action>` is `move`, `complete` or `reopen` and `<time>` is the moment the user approved that change, to the second. Each approved change gets a key of its own, so an undo, or the same action approved again later, is carried out. Reuse a key only to retry the very change it was made for after an error, which then cannot apply twice.
 
 ## Before starting
 
@@ -101,7 +101,7 @@ A captured task becomes a bullet under `## Captures` in today's daily note, whic
   <the task's notes, if any>
 ```
 
-The link identifies the task. Before writing, search the vault's inbox for that link: if a bullet with it is already there, an earlier run wrote it and then failed to complete the task, so skip the write and go on to completing.
+The link identifies the task. Before writing, search the whole vault for that link, not only the inbox, since a capture may have been filed elsewhere since. If the link is found, an earlier run wrote the capture and then failed to complete the task, so skip the write and go on to completing.
 
 Do not sort captures into areas or projects during this step unless the user asks. Create the daily note first if it does not exist, following `gdd-scribe`.
 
@@ -117,5 +117,5 @@ A task marked done is not captured. If the user wants a record, add its title un
 
 - A move is undone by moving the task back.
 - A completion is undone with `tasks.complete` and `completed=false`.
-- A capture is undone in both places: reopen the task, then remove its bullet from the daily note, found by the task's link. If the bullet has since been edited or filed elsewhere, show it to the user and ask before removing anything.
+- A capture is undone in both places: reopen the task, then remove its bullet, found by searching the vault for the task's link. If the bullet has since been edited or filed outside the daily note, show it to the user and ask before removing anything.
 - The audit table gives the task and both lists for every change.
