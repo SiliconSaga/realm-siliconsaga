@@ -7,7 +7,7 @@ description: Use when the user asks to triage, review or process their Google Ta
 
 A short step in the scribe's daily review that looks over the user's Google Tasks through Huginn. Load `gdd-scribe` alongside it for the vault conventions.
 
-Google Tasks is the user's intake: voice-dictated and quick-captured reminders all land in the default list. A task still in the default list has not been reviewed. Each review settles the tasks that are about to come due, one of three ways: it is confirmed as a real timed task and moved to the reviewed list, it is captured into the vault because the time on it was only a way to get it written down, or it is already done.
+Google Tasks is the user's intake: voice-dictated and quick-captured reminders all land in the default list. A task still in the default list has not been reviewed. Each review settles the tasks that are about to come due, and those with no date at all, one of three ways: it is confirmed as a real timed task and moved to the reviewed list, it is captured into the vault because the time on it was only a way to get it written down, or it is already done.
 
 Everything goes through Huginn, the local service at `components/huginn`. It holds the Google sign-in, refuses changes to lists the user has not named, cannot delete, and writes every change to an audit log. Never reach Google Tasks any other way.
 
@@ -42,7 +42,7 @@ Run Huginn's command from the workspace root. On Windows it is `components/hugin
 | Complete a task | `huginn call tasks tasks.complete --write list=<list id> task=<task id>` |
 | What was changed | `huginn audit --last 30` |
 
-Add `idempotency_key=triage-<date>-<task id>` to every change, so a retry after an error cannot apply it twice.
+Add `idempotency_key=triage-<date>-<task id>-<action>` to every change, where `<action>` is `move`, `complete` or `reopen`. A retry of the same change then cannot apply it twice, and an undo on the same day is not mistaken for a repeat.
 
 ## Before starting
 
@@ -97,9 +97,11 @@ The user answers with corrections by number, or accepts the lot.
 A captured task becomes a bullet under `## Captures` in today's daily note, which lives in the vault's inbox, so the scribe's normal inbox processing places it later:
 
 ```text
-- <title> (from Google Tasks, set for <due date>)
+- <title> (from [Google Tasks](<the task's web_link>), set for <due date>)
   <the task's notes, if any>
 ```
+
+The link identifies the task. Before writing, search the vault's inbox for that link: if a bullet with it is already there, an earlier run wrote it and then failed to complete the task, so skip the write and go on to completing.
 
 Do not sort captures into areas or projects during this step unless the user asks. Create the daily note first if it does not exist, following `gdd-scribe`.
 
@@ -115,4 +117,5 @@ A task marked done is not captured. If the user wants a record, add its title un
 
 - A move is undone by moving the task back.
 - A completion is undone with `tasks.complete` and `completed=false`.
+- A capture is undone in both places: reopen the task, then remove its bullet from the daily note, found by the task's link. If the bullet has since been edited or filed elsewhere, show it to the user and ask before removing anything.
 - The audit table gives the task and both lists for every change.
