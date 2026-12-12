@@ -101,7 +101,7 @@ A captured task becomes a bullet under `## Captures` in today's daily note, whic
   <the task's notes, if any>
 ```
 
-The link identifies the task. Before writing, search the whole vault for that link, not only the inbox, since a capture may have been filed elsewhere since. If the link is found, an earlier run wrote the capture and then failed to complete the task, so skip the write and go on to completing.
+The link identifies the task. Before writing, search the whole vault for that link, not only the inbox, since a capture may have been filed elsewhere since. If the link is found, an earlier run already wrote a capture for this task. Compare it with the task as it is now: where the title and notes are all there, skip the write and go on to completing; where the task has changed since, show the user both and ask whether to update the capture before completing.
 
 Do not sort captures into areas or projects during this step unless the user asks. Create the daily note first if it does not exist, following `gdd-scribe`.
 
