@@ -24,7 +24,7 @@ Everything goes through Huginn, the local service at `components/huginn`. It hol
 | List | Meaning |
 |---|---|
 | The default list | Intake. Nothing here has been reviewed |
-| The reviewed list, titled `Scheduled` unless the user has named another | Tasks confirmed as real and right to wait until their set time. Their reminders still fire |
+| The reviewed list, titled `Confirmed` unless the user has named another | Tasks confirmed as real and right to stay in Google Tasks, dated or not. Reminders on dated ones still fire |
 
 Both must show `writable: true` in `lists.list`; a move changes both. Huginn cannot create lists or change its own settings. If the reviewed list is missing or not writable, tell the user to create it in Google Tasks, name it under `write_lists` in Huginn's `config.toml` and restart `huginn serve`, then stop.
 
@@ -61,6 +61,8 @@ Read every page of open tasks in both lists. Huginn reports a due date without t
 | Reviewed list | Overdue by two days or more | Slipping: confirmed once, but not done when its time came |
 
 Everything else is out of scope and is not mentioned: tasks further in the future wait until they come near.
+
+**Routine reminders stay out.** Daily repeating chores also appear as due today in the default list. Huginn does not say whether a task repeats, and Google does allow a repeating task to be moved, so nothing stops a wrong move. Recognise them by a plain chore title that recurs day after day, often several sharing one `updated` time in the early morning. Do not propose them; name them in one closing line as left alone, and ask once if unsure whether something is routine.
 
 A normal day has a handful of items. If more than twenty are in scope, say so and take the oldest twenty; a large backlog is a separate job the user asks for, worked through by kind and not item by item.
 
@@ -107,8 +109,7 @@ A task marked done is not captured. If the user wants a record, add its title un
 
 1. Apply only what was confirmed, one item at a time, in the order shown.
 2. For a capture, write the vault bullet first and check the write succeeded before completing the task.
-3. If a change fails, stop, report which item and the error Huginn gave, and leave the rest untouched. A repeating task cannot be moved between lists; treat that refusal as a leave and carry on.
-4. Afterwards run `huginn audit --last <number of changes>` and show the table, so the user can scan what was done.
+3. If a change fails, stop, report which item and the error Huginn gave, and leave the rest untouched.4. Afterwards run `huginn audit --last <number of changes>` and show the table, so the user can scan what was done.
 
 ## Undoing
 
