@@ -1,7 +1,7 @@
-# clusters/gke-prod.yaml — GKE production. Stays bootstrap until 3b-4 step 3.
+# clusters/gke-prod.yaml — GKE production. Durable since 2026-12-16 (Forgejo day-2 Phase 3, step 3): Forgejo renders beside the seed; graduate.sh repoints the git Service.
 environment: gke
 role: prod
-maturity: bootstrap
+maturity: durable
 sourceRef: live
 tailnetNode: gke       # keeps today's device names and the phone's ntfy subscription
 tlsDomains: cmdbee.org,terasology.org   # wildcard-only: vegvisir adds *.<d> per entry to the wildcard certificate via the tls-domains annotation
