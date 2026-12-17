@@ -4,21 +4,20 @@
 # cluster this realm owns: the selector limits it to gke-prod, the one cluster
 # with the shared MySQL that the gitops overlay's DataService needs.
 #
-# Written to ADOPT a forum that is already running (applied by hand with
-# kubectl), so three choices are deliberate until the first sync is clean:
-# - No automated sync. The first sync is a human act, after `argocd app diff`
-#   (or a server-side kubectl diff) shows nothing that would recreate the PVC,
-#   the DataService or the Deployment selector. Then add automated below.
+# Adopted 2026-12-16 from a hand-applied forum: an empty diff, then one manual
+# sync. Three choices keep the forum's data safe:
+# - Automated with selfHeal but never prune. A resource dropped from git is left
+#   running, so removing the PVC or the DataService is always a human act.
+#   Hand-run `kubectl apply` no longer sticks: selfHeal reverts it.
 # - No resources finalizer on the Application, and preserveResourcesOnDeletion
 #   on the set: deleting either must never cascade into the forum's data.
 # - Client-side apply (no ServerSideApply), matching how the live objects were
 #   applied, so adoption does not fight kubectl over field ownership.
 #
-# Source: the stable in-cluster git address. The hydrate copies every repo listed
-# in ../forgejo/claim.yaml, so xenforo-k8s appears there on the first hydrate
-# after this merges. Until then the app shows a repo error: Gitea answers 401
-# for a missing repo, which reads as a credentials fault but is not one.
-# The copy is a snapshot, so a forum change deploys as merge, hydrate, sync.
+# Source: the stable in-cluster git address, Forgejo since graduation. Its
+# hourly puller copies xenforo-k8s main from GitHub (listed in
+# ../forgejo/claim.yaml), so a merged change deploys within the hour. The image
+# stays pinned by digest in the repo, so an image upgrade is still its own PR.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -49,5 +48,8 @@ spec:
         server: https://kubernetes.default.svc
         namespace: xenforo
       syncPolicy:
+        automated:
+          prune: false
+          selfHeal: true
         syncOptions:
           - Prune=false
