@@ -1,4 +1,9 @@
-# heimdall adapter — AI context pointers for observability stack
+# heimdall adapter — test command and AI context pointers for the observability stack
+commands:
+  # Offline: crossplane render, so Docker must be running. The kuttl suites need
+  # a live cluster and stay separate.
+  test: "bash tests/render/check-platform-access.sh"
+
 ai_context:
   - path: "design.md"
     description: "Architecture and component design for the LGTM observability stack"

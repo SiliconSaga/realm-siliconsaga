@@ -13,3 +13,6 @@
 # leidangr OIDC: the openbao-cli confidential client and the seeded dev user
 # (cluster/keycloak/realm-import.yaml)
 secret/leidangr/oidc client-secret dev-user-password
+
+# Heimdall's Grafana break-glass admin (heimdall crossplane/grafana-admin.yaml)
+secret/heimdall/grafana admin-password
