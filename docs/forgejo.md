@@ -34,7 +34,7 @@ Graduating a cluster starts with a one-line change to its cluster-identity, hydr
 
 | | Homelab | GKE |
 |---|---|---|
-| Address | `https://forgejo.homelab.local` | `https://forgejo.cmdbee.org` (covered by the existing wildcard DNS and certificate) |
+| Address | `https://forgejo.homelab.local` | `https://forgejo.terasology.io` (covered by the existing wildcard DNS and certificate) |
 | Repository storage | `local-path` | persistent disk |
 | Database | the shared Mimir PostgreSQL | the shared Mimir PostgreSQL |
 | Backups | not yet — homelab backups are an open decision | Velero disk snapshots, plus pgBackRest to Cloud Storage. Both already cover GKE's other data. Restoring Forgejo from them stays unproven until the Phase 4 drills. |

@@ -96,7 +96,15 @@ The flow:
 3. ArgoCD (in namespace `argo` — NOT `argocd`, that namespace is reserved to avoid colliding with legacy installations) syncs from seed-Gitea.
 4. Optionally hard-refresh: `kubectl annotate application <name> -n argo argocd.argoproj.io/refresh=hard --overwrite`.
 
-**This is changing.** The seed Gitea is disposable by design. On a cluster graduated to `durable` maturity, a persistent Forgejo runs from Phase 2, and an in-cluster puller copies GitHub's `main` into it (hourly by default), but ArgoCD keeps reading the seed. Forgejo takes over the seed's job at the Phase 3 cutover; from then on, merging on GitHub reaches the cluster without a hydration. See [`forgejo.md`](forgejo.md).
+**GKE is different.** It is `durable`: ArgoCD reads a persistent Forgejo, and an in-cluster puller copies GitHub's `main` into it every hour, so merging on GitHub is enough. See [`forgejo.md`](forgejo.md). To deploy a merge without waiting for the hour, run the puller by hand, then refresh the application:
+
+```bash
+kubectl create job -n forgejo --from=cronjob/forgejo-puller puller-manual-<unique>
+kubectl wait --for=condition=complete job/puller-manual-<unique> -n forgejo --timeout=5m
+kubectl annotate application <name> -n argo argocd.argoproj.io/refresh=hard --overwrite
+```
+
+**Turning an Application into an ApplicationSet of the same name can delete what it deployed.** If the old Application carries ArgoCD's resources finalizer, pruning it takes its resources along. The new ApplicationSet may adopt it moments before it goes, and then not notice that it is gone. This took Keycloak down on 2026-12-26. Expect an outage, and bring the application back with `kubectl annotate applicationset <name> -n argo argocd.argoproj.io/application-set-refresh=true --overwrite`.
 
 **Implication: homelab = staging, GKE = production.** Rancher-desktop is resettable, so re-hydrating is also how you exercise a local branch. The same `update-embedded-git.sh` script targets either environment.
 

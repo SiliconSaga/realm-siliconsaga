@@ -570,18 +570,19 @@ ArgoCD recreates the import and the operator runs it. Expected within a few minu
 
 ### Task 5: DNS records (owner, Namecheap)
 
-- [ ] **Step 1: Add the records**
+- [x] **Step 1: Add the records** (done 2026-12-26 with wildcards instead; see [`../public-domains.md`](../public-domains.md))
 
 | Domain | Host | Type | Value |
 |---|---|---|---|
 | siliconsaga.org | `_acme-challenge` | CNAME | `_acme-challenge.siliconsaga.org.cmdbee.org` |
-| siliconsaga.org | `skipan`, `skipta` | A | 34.75.13.183 |
-| terasology.io | `keycloak`, `forgejo`, `grafana`, `openbao` | A | 34.75.13.183 |
+| siliconsaga.org | `vordu` | A | 35.243.206.250 |
+| terasology.io | `argocd`, `artifactory`, `jenkins`, `content`, `django`, `meta-server`, `mascot` | A | 35.243.206.250 |
+| siliconsaga.org, terasology.io | `*` | A | 34.75.13.183 |
 
-- [ ] **Step 2: Check from a public resolver**
+- [x] **Step 2: Check from a public resolver**
 
-Run, for each A record: `nslookup keycloak.terasology.io 8.8.8.8`
-Expected: 34.75.13.183, not 35.243.206.250 (the wildcard's nginx address).
+Run: `nslookup keycloak.terasology.io 8.8.8.8`
+Expected: 34.75.13.183. The sites with their own record give 35.243.206.250.
 
 Run: `nslookup -type=CNAME _acme-challenge.siliconsaga.org 8.8.8.8`
 Expected: `_acme-challenge.siliconsaga.org.cmdbee.org`.
