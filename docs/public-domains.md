@@ -21,11 +21,13 @@ The `*` record of `terasology.io` and `siliconsaga.org` points at the Gateway. A
 - `terasology.io`: `argocd`, `artifactory`, `jenkins`, `content`, `django`, `meta-server`, `mascot`
 - `siliconsaga.org`: `vordu`
 
-Any other exact record, such as a CNAME to GitHub Pages, is untouched by the wildcard in the same way. DNS for both domains is at Namecheap.
+`terasology.org` is different: it has no `*` record, and its bare name and `www` are hosted outside the cluster. Each host on the Gateway, such as `forum`, has its own A record.
+
+Any other exact record, such as a CNAME to GitHub Pages, is untouched by the wildcard in the same way. DNS for all three domains is at Namecheap.
 
 ## Add a subdomain
 
-Give the application an HTTPRoute on `traefik-gateway` in `kube-system`, listener `websecure`, with the new host. DNS and the certificate already cover `<name>.<domain>`, one level deep.
+Give the application an HTTPRoute on `traefik-gateway` in `kube-system`, listener `websecure`, with the new host. The certificate already covers `<name>.<domain>`, one level deep, and so does DNS on every domain except `terasology.org`. There, also add an A record for the name, pointing at `34.75.13.183`.
 
 ## Move a site off nginx
 
