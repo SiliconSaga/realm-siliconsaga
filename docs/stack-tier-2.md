@@ -51,7 +51,7 @@ The observability stack:
 
 - **Prometheus** — metrics scrape + rule evaluation
 - **AlertManager** — alert routing
-- **Grafana** — dashboards (admin password via `existingSecret`, not plaintext in helm values)
+- **Grafana** — dashboards (one break-glass `admin` account; how to read and rotate its password is in heimdall's [`docs/grafana-admin-credentials.md`](https://github.com/SiliconSaga/heimdall/blob/main/docs/grafana-admin-credentials.md))
 - **Loki** — logs
 - **Tempo** — traces
 - **Thanos** (planned) — long-term metric storage

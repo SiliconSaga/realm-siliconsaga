@@ -55,14 +55,13 @@ Heimdall's composition probes `forum.<domain>`, which after the flip would be `f
 
 ## DNS (owner, at Namecheap)
 
-`*.terasology.io` and `*.siliconsaga.org` both resolve to the old nginx load balancer (35.243.206.250), so every moved host needs its own record. A specific record wins over the wildcard.
+Done 2026-12-26, the other way round from the first draft: both wildcards now point at the Gateway, and the sites still on nginx have their own records. A specific record wins over the wildcard. The current layout is in [`../public-domains.md`](../public-domains.md).
 
 | Record | Type | Value | When |
 |---|---|---|---|
 | `_acme-challenge.siliconsaga.org` | CNAME | `_acme-challenge.siliconsaga.org.cmdbee.org` | Before the identity change |
-| `keycloak`, `forgejo`, `grafana`, `openbao` on `terasology.io` | A | 34.75.13.183 | Before the identity change |
-| `skipan`, `skipta` on `siliconsaga.org` | A | 34.75.13.183 | Before their routes change |
-| `jenkins`, `artifactory` on `terasology.io` | A | 34.75.13.183 | After their HTTPRoutes are proven |
+| Each site still on nginx | A | 35.243.206.250 | Before the wildcards; deleted when the site moves |
+| `*` on `terasology.io` and `siliconsaga.org` | A | 34.75.13.183 | Before the identity change |
 
 ## Order of work
 
@@ -71,7 +70,7 @@ Each step is its own CR.
 1. **xenforo-k8s:** the forum gets its own probe (Decision 5).
 2. **Realm seed, then Heimdall:** the Grafana password is seeded, then one Heimdall change closes Prometheus, drops plain HTTP on Grafana, switches its admin, and removes the old forum probe (Decisions 4 and 5).
 3. **nidavellir:** make Keycloak follow the identity (Decision 3). With `domain` still `cmdbee.org`, the only visible effect is the pinned issuer.
-4. **DNS:** the ACME CNAME and the four tooling records.
+4. **DNS:** the ACME CNAME, the records for sites still on nginx, then the two wildcards.
 5. **Realm:** the identity change (Decision 2), then `identity.sh diff` and `identity.sh apply` on GKE. The tooling moves to `terasology.io` here, and its `cmdbee.org` names stop routing.
 6. **skipan and skipta:** add the `siliconsaga.org` hosts beside the current ones. Their routes were applied by hand with kubectl, so the change starts in their repositories.
 7. **Logistics (owner pushes):** Jenkins and Artifactory HTTPRoutes. This needs only the certificate from step 0 of the arc, so it can run at any time.

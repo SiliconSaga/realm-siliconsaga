@@ -1,10 +1,10 @@
 # Forgejo in the SiliconSaga Stack
 
-Forgejo is the stack's own Git server: the place the cluster will read its configuration from once it has grown up. This page explains what it is for, what it changes for you, and how to use it. Operating it — Jobs, tokens, teardown, troubleshooting — is in nidavellir's [Forgejo runbook](https://github.com/SiliconSaga/nidavellir/blob/main/docs/forgejo.md). Why it is built this way is in the [day-2 design](plans/2026-09-07-forgejo-day2-design.md) and its [Phase 2 design](plans/2026-09-19-forgejo-day2-phase2-design.md).
+Forgejo is the stack's own Git server: the place a cluster reads its configuration from once it has grown up, as GKE does today. This page explains what it is for, what it changes for you, and how to use it. Operating it — Jobs, tokens, teardown, troubleshooting — is in nidavellir's [Forgejo runbook](https://github.com/SiliconSaga/nidavellir/blob/main/docs/forgejo.md). Why it is built this way is in the [day-2 design](plans/2026-09-07-forgejo-day2-design.md) and its [Phase 2 design](plans/2026-09-19-forgejo-day2-phase2-design.md).
 
 ## Why the stack needs its own Git server
 
-ArgoCD needs a Git server it can always reach. Today that is the **seed Gitea**: a small, deliberately disposable Gitea that `nordri/bootstrap.sh` creates on every cluster so ArgoCD has something to sync from on day one. It keeps nothing on disk, so every time its pod is replaced the repositories vanish and every Application drops to `Unknown` until someone re-hydrates it. On GKE that has happened several times, once costing sixteen hours of dead GitOps.
+ArgoCD needs a Git server it can always reach. A new cluster starts with the **seed Gitea**: a small, deliberately disposable Gitea that `nordri/bootstrap.sh` creates on every cluster so ArgoCD has something to sync from on day one. It keeps nothing on disk, so every time its pod is replaced the repositories vanish and every Application drops to `Unknown` until someone re-hydrates it. On GKE that has happened several times, once costing sixteen hours of dead GitOps.
 
 Forgejo is the durable replacement: same job, but with persistent storage, a real database, credentials kept in OpenBao, and a process that keeps it in step with GitHub on its own.
 
@@ -13,7 +13,7 @@ Forgejo is the durable replacement: same job, but with persistent storage, a rea
 | | Owns | You use it for |
 |---|---|---|
 | **GitHub** | `main` of every repository, and all code review | Pull requests, as today. Nothing about review changes. |
-| **Forgejo** | A copy of `main`, refreshed by the *puller* (hourly unless the cluster-identity sets `pullerSchedule`); anything else you push to it | What ArgoCD reads (from Phase 3); a place to push a branch and try it on a cluster |
+| **Forgejo** | A copy of `main`, refreshed by the *puller* (hourly unless the cluster-identity sets `pullerSchedule`); anything else you push to it | What ArgoCD reads (after the Phase 3 cutover, which GKE has made); a place to push a branch and try it on a cluster |
 | **Seed Gitea** | Nothing lasting | Getting a brand-new cluster to its first sync |
 
 The rule that keeps this simple: **only the puller writes Forgejo's `main`**, and it only ever copies GitHub's. Once ArgoCD reads Forgejo (Phase 3), merging on GitHub reaches the cluster by the puller's next run, with no hydration step. No GitHub credential exists anywhere in the stack — the repositories are public and the puller fetches anonymously.
@@ -28,13 +28,13 @@ Every cluster carries a `maturity` value on its cluster-identity:
 - **`durable`** — Forgejo runs. Phase 3 switches ArgoCD over to it, and Phase 4 adds restore drills for its backups.
 - **`full`** — later: single sign-on through Keycloak, Harbor and Backstage.
 
-Graduating a cluster starts with a one-line change to its cluster-identity, hydrated in, which brings Forgejo up. ArgoCD keeps reading the seed Gitea until an operator runs the Phase 3 cutover. Once Forgejo's resources exist, going back down is refused unless the Forgejo claim says `allowTeardown: true`, so lowering maturity by accident cannot delete repositories. A cluster that never brought Forgejo up has nothing to lose and steps down freely.
+Graduating a cluster starts with a one-line change to its cluster-identity, hydrated in, which brings Forgejo up. ArgoCD keeps reading the seed Gitea until an operator runs the Phase 3 cutover. GKE has made it: its `git` Service points at Forgejo. Once Forgejo's resources exist, going back down is refused unless the Forgejo claim says `allowTeardown: true`, so lowering maturity by accident cannot delete repositories. A cluster that never brought Forgejo up has nothing to lose and steps down freely.
 
 ## What a durable cluster looks like
 
 | | Homelab | GKE |
 |---|---|---|
-| Address | `https://forgejo.homelab.local` | `https://forgejo.cmdbee.org` (covered by the existing wildcard DNS and certificate) |
+| Address | `https://forgejo.homelab.local` | `https://forgejo.terasology.io`, or `https://forgejo.cmdbee.org` until the new `domain` is applied with `identity.sh` (both covered by the existing wildcard DNS and certificate) |
 | Repository storage | `local-path` | persistent disk |
 | Database | the shared Mimir PostgreSQL | the shared Mimir PostgreSQL |
 | Backups | not yet — homelab backups are an open decision | Velero disk snapshots, plus pgBackRest to Cloud Storage. Both already cover GKE's other data. Restoring Forgejo from them stays unproven until the Phase 4 drills. |
@@ -71,6 +71,6 @@ On a homelab, `forgejo.homelab.local` does not resolve by itself: map it in your
 | 0 — slim the seed so a wipe costs one rehydrate | done |
 | 1 — OpenBao auto-unseal, the `maturity` field | done |
 | 2 — Forgejo, its credentials, the puller, the ArgoCD alert | done, validated on homelab |
-| 3 — point ArgoCD at Forgejo, `graduate.sh`, GKE cutover | in progress |
+| 3 — point ArgoCD at Forgejo, `graduate.sh`, GKE cutover | in progress; GKE has cut over |
 | 4 — backups and restore drills, retire the seed | after the cutover |
 | 5 — `full`: single sign-on and the rest | later |
